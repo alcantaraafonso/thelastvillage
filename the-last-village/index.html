@@ -4,7 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Last Village</title>
-  <meta name="claude:search" content="A top-down town defense shooter played in the browser. Move with WASD, aim and shoot with the mouse, collect gold from fallen enemies, and click towers, the town core and the forge to build, repair and upgrade while enemies keep coming. Survive ten minutes to win. A tower defense and twin-stick shooter hybrid on a grassy field around a small walled village.">
+  <meta name="claude:search" content="A top-down town defense shooter played in the browser. Move with WASD, aim and shoot with the mouse, collect gold from fallen monsters, and click towers, the town core and the forge to build, repair and upgrade while enemies keep coming. Survive ten minutes until nightfall to win. A storybook-style tower defense and twin-stick shooter hybrid set in a walled village ringed by forest.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,28 +15,53 @@
     <canvas id="game"></canvas>
 
     <div id="overlay">
-      <div class="panel" id="panel-start">
+      <div class="panel start" id="panel-start">
+        <svg class="crest" viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M32 4 L56 12 V30 C56 46 45 56 32 60 C19 56 8 46 8 30 V12 Z" fill="#3f8fe0" stroke="#2e1d10" stroke-width="3"/>
+          <path d="M18 36 L32 22 L46 36 Z" fill="#c4543c" stroke="#2e1d10" stroke-width="2.5" stroke-linejoin="round"/>
+          <rect x="21" y="36" width="22" height="12" fill="#eedcb3" stroke="#2e1d10" stroke-width="2.5"/>
+          <rect x="29" y="40" width="6" height="8" fill="#5a3a1c"/>
+        </svg>
         <h1>The Last Village</h1>
-        <p class="sub">Enemies never stop coming. Hold the town for <b>10 minutes</b>.</p>
-        <ul class="howto">
-          <li><b>WASD</b> move &middot; <b>Mouse</b> aim &middot; hold <b>Left Click</b> to shoot</li>
-          <li>Enemies drop <b class="gold">gold</b>. Walk near it to collect it</li>
-          <li>Click a <b>tower spot</b> (+) to build a tower</li>
-          <li>Click a <b>tower</b> to upgrade it</li>
-          <li>Click the <b>town core</b> to repair it</li>
-          <li>Click the <b>forge</b> to upgrade your weapon</li>
-        </ul>
-        <p class="warn">If the town core is destroyed, you lose.</p>
-        <button id="btn-start">Start Defending</button>
-        <p class="small">Press Enter to start</p>
+        <p class="sub">Monsters never stop coming. Hold the town until nightfall: <b>10 minutes</b>.</p>
+        <ol class="steps">
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 2v8M16 22v8M2 16h8M22 16h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span><b>WASD</b> to move, <b>mouse</b> to aim, hold <b>left click</b> to shoot</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="#f0b52a" stroke="#7a4e00" stroke-width="3"/><circle cx="16" cy="16" r="6" fill="none" stroke="#7a4e00" stroke-width="2" opacity=".5"/></svg>
+            <span>Monsters drop <b class="gold">gold</b>. Walk near it to collect it</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 3h10l8 8v10l-8 8H11l-8-8V11z" fill="#bdb6a8" stroke="#2e1d10" stroke-width="2.5"/><path d="M16 10v12M10 16h12" stroke="#2e1d10" stroke-width="3.5" stroke-linecap="round"/></svg>
+            <span>Click a <b>tower spot</b> to build a tower</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="11" fill="#cbc4b6" stroke="#2e1d10" stroke-width="2.5"/><path d="M16 24V10M10 15l6-6 6 6" fill="none" stroke="#3cc47c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Click a <b>tower</b> to upgrade it</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16L16 5l12 11" fill="#c4543c" stroke="#2e1d10" stroke-width="2.5" stroke-linejoin="round"/><rect x="8" y="15" width="16" height="13" fill="#eedcb3" stroke="#2e1d10" stroke-width="2.5"/><path d="M16 18v7M12.5 21.5h7" stroke="#3aa84a" stroke-width="3" stroke-linecap="round"/></svg>
+            <span>Click the <b>town core</b> to repair it</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-40 16 16)"><rect x="14" y="12" width="4" height="18" rx="1.5" fill="#9a6a3c" stroke="#2e1d10" stroke-width="2"/><rect x="6" y="5" width="20" height="8" rx="2" fill="#c9ccd4" stroke="#2e1d10" stroke-width="2.5"/></g></svg>
+            <span>Click the <b>forge</b> to upgrade your weapon</span>
+          </li>
+        </ol>
+        <p class="warn">If the town core falls, the village is lost.</p>
+        <button id="btn-start">Start defending</button>
+        <p class="small">or press Enter</p>
       </div>
 
-      <div class="panel hidden" id="panel-end">
+      <div class="panel end hidden" id="panel-end">
+        <div class="ribbon" id="end-ribbon"></div>
         <h1 id="end-title"></h1>
         <p class="sub" id="end-sub"></p>
-        <div id="end-stats"></div>
-        <button id="btn-again">Play Again</button>
-        <p class="small">Press Enter to play again</p>
+        <div class="stats" id="end-stats"></div>
+        <button id="btn-again">Play again</button>
+        <p class="small">or press Enter</p>
       </div>
     </div>
   </div>
