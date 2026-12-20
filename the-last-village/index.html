@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Last Village</title>
+  <meta name="claude:search" content="A top-down town defense shooter played in the browser. Move with WASD, aim and shoot with the mouse, collect gold from fallen enemies, and click towers, the town core and the forge to build, repair and upgrade while enemies keep coming. Survive ten minutes to win. A tower defense and twin-stick shooter hybrid on a grassy field around a small walled village.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="game"></canvas>
+
+    <div id="overlay">
+      <div class="panel" id="panel-start">
+        <h1>The Last Village</h1>
+        <p class="sub">Enemies never stop coming. Hold the town for <b>10 minutes</b>.</p>
+        <ul class="howto">
+          <li><b>WASD</b> move &middot; <b>Mouse</b> aim &middot; hold <b>Left Click</b> to shoot</li>
+          <li>Enemies drop <b class="gold">gold</b>. Walk near it to collect it</li>
+          <li>Click a <b>tower spot</b> (+) to build a tower</li>
+          <li>Click a <b>tower</b> to upgrade it</li>
+          <li>Click the <b>town core</b> to repair it</li>
+          <li>Click the <b>forge</b> to upgrade your weapon</li>
+        </ul>
+        <p class="warn">If the town core is destroyed, you lose.</p>
+        <button id="btn-start">Start Defending</button>
+        <p class="small">Press Enter to start</p>
+      </div>
+
+      <div class="panel hidden" id="panel-end">
+        <h1 id="end-title"></h1>
+        <p class="sub" id="end-sub"></p>
+        <div id="end-stats"></div>
+        <button id="btn-again">Play Again</button>
+        <p class="small">Press Enter to play again</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
