@@ -560,7 +560,9 @@
     }
     p.x = clamp(p.x, r, W - r);
     p.y = clamp(p.y, r + 16, H - r);
-    p.angle = Math.atan2(mouse.y - p.y, mouse.x - p.x);
+    // the hero always faces the town core, so shots fly at the enemies attacking it
+    const cdx = G.core.x - p.x, cdy = G.core.y - p.y;
+    if (cdx * cdx + cdy * cdy > 4) p.angle = Math.atan2(cdy, cdx);
     p.recoil = Math.max(0, p.recoil - dt * 8);
     p.flash = Math.max(0, p.flash - dt);
 
@@ -2335,7 +2337,7 @@
   function currentHint() {
     if (G.banner) return { text: G.banner.text, color: '#ffb0a0' };
     if (state !== 'playing') return null;
-    if (G.t < 8) return { text: 'Arrow keys to move  ·  aim with the mouse  ·  hold left click or Space to shoot', color: '#ffffff' };
+    if (G.t < 8) return { text: 'Arrow keys to move  ·  you always face the town core  ·  hold Space or left click to shoot', color: '#ffffff' };
     if (G.towersBuilt === 0 && G.gold >= CONFIG.tower.buildCost) return { text: 'You have gold! Press T (or click a tower spot) to build a tower', color: PAL.gold };
     if (G.core.hp < CONFIG.core.maxHp * 0.5 && G.gold >= CONFIG.core.repairCost) return { text: 'The town is damaged! Press R to repair it', color: PAL.heal };
     if (G.forge.level === 1 && G.gold >= CONFIG.forgeCosts[0] && G.t > 30) return { text: 'Press F (or click the forge) to upgrade your weapon', color: '#ffb36b' };
@@ -2372,18 +2374,9 @@
       circle(ctx, x, y, r); ctx.stroke();
       ctx.fillStyle = PAL.gold; circle(ctx, x, y, 3); ctx.fill();
     } else {
-      const r = 10;
-      ctx.strokeStyle = 'rgba(30,18,8,0.75)'; ctx.lineWidth = 4.5;
-      circle(ctx, x, y, r); ctx.stroke();
-      ctx.beginPath();
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 6, y + dy * 6); ctx.lineTo(x + dx * 15, y + dy * 15); }
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
-      circle(ctx, x, y, r); ctx.stroke();
-      ctx.beginPath();
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 6, y + dy * 6); ctx.lineTo(x + dx * 15, y + dy * 15); }
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff'; circle(ctx, x, y, 1.6); ctx.fill();
+      // the mouse only clicks objects now (the hero aims at the core): plain pointer dot
+      ctx.fillStyle = 'rgba(30,18,8,0.75)'; circle(ctx, x, y, 5); ctx.fill();
+      ctx.fillStyle = '#ffffff'; circle(ctx, x, y, 3); ctx.fill();
     }
     ctx.lineCap = 'butt';
   }
