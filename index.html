@@ -16,13 +16,8 @@
 
     <div id="overlay">
       <div class="panel start" id="panel-start">
-        <svg class="crest" viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M32 4 L56 12 V30 C56 46 45 56 32 60 C19 56 8 46 8 30 V12 Z" fill="#3f8fe0" stroke="#2e1d10" stroke-width="3"/>
-          <path d="M18 36 L32 22 L46 36 Z" fill="#c4543c" stroke="#2e1d10" stroke-width="2.5" stroke-linejoin="round"/>
-          <rect x="21" y="36" width="22" height="12" fill="#eedcb3" stroke="#2e1d10" stroke-width="2.5"/>
-          <rect x="29" y="40" width="6" height="8" fill="#5a3a1c"/>
-        </svg>
-        <h1>The Last Village</h1>
+        <img class="crest" src="assets/sprites/ui/crest.png" alt="">
+        <h1 class="title"><img class="logo" src="assets/sprites/ui/logo.png" alt="The Last Village" onerror="this.parentNode.classList.remove('title'); this.replaceWith(this.alt)"></h1>
         <p class="sub">Monsters never stop coming. Hold the town until nightfall: <b>10 minutes</b>.</p>
         <ol class="steps">
           <li>
@@ -35,7 +30,7 @@
           </li>
           <li>
             <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 3h10l8 8v10l-8 8H11l-8-8V11z" fill="#bdb6a8" stroke="#2e1d10" stroke-width="2.5"/><path d="M16 10v12M10 16h12" stroke="#2e1d10" stroke-width="3.5" stroke-linecap="round"/></svg>
-            <span>Click a <b>tower spot</b> to build a tower</span>
+            <span>Press <b>T</b> or click a <b>tower spot</b> to build a tower</span>
           </li>
           <li>
             <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="11" fill="#cbc4b6" stroke="#2e1d10" stroke-width="2.5"/><path d="M16 24V10M10 15l6-6 6 6" fill="none" stroke="#3cc47c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>

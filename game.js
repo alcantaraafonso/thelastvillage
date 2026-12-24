@@ -154,6 +154,94 @@
   }
 
   // ===================================================================
+  // SPRITES — PNGs from assets/sprites (see assets/SPRITES.md). Files are
+  // drawn at half their pixel size (they are 2x for retina). Every draw
+  // function keeps its procedural version as a fallback, so the game still
+  // works if an image is missing or still loading.
+  // ===================================================================
+  const SPRITE_DIR = 'assets/sprites/';
+  const SPRITE_FILES = {
+    core_intact: 'buildings/core_intact', core_cracked: 'buildings/core_cracked',
+    core_damaged: 'buildings/core_damaged', core_ruined: 'buildings/core_ruined',
+    forge: 'buildings/forge', tower_spot: 'buildings/tower_spot',
+    tower_lv1: 'buildings/tower_lv1_base', tower_lv2: 'buildings/tower_lv2_base', tower_lv3: 'buildings/tower_lv3_base',
+    turret_lv1: 'buildings/turret_lv1_crossbow', turret_lv2: 'buildings/turret_lv2_ballista', turret_lv3: 'buildings/turret_lv3_cannon',
+    player: 'units/player_body', weapon_lv1: 'units/weapon_lv1', weapon_lv3: 'units/weapon_lv3', weapon_lv5: 'units/weapon_lv5',
+    runner: 'units/runner_walk', brute: 'units/brute_walk',
+    proj_arrow: 'units/projectile_arrow', proj_bolt: 'units/projectile_bolt',
+    proj_cannonball: 'units/projectile_cannonball', proj_player: 'units/projectile_player',
+    coin: 'items/coin', coin_spin: 'items/coin_spin',
+    explosion: 'fx/explosion', muzzle: 'fx/muzzle_flash', smoke: 'fx/smoke_puff',
+    grass: 'world/grass_tile', dirt: 'world/dirt_tile', cobble: 'world/cobble_tile',
+    canopy1: 'world/tree_canopy_1', canopy2: 'world/tree_canopy_2', canopy3: 'world/tree_canopy_3', canopy4: 'world/tree_canopy_4',
+    bush1: 'world/bush_1', bush2: 'world/bush_2', rock1: 'world/rock_1', rock2: 'world/rock_2', rock3: 'world/rock_3',
+    flowers1: 'world/flowers_1', flowers2: 'world/flowers_2',
+    barrel: 'world/barrel', crate: 'world/crate', haystack: 'world/haystack', torch: 'world/torch_flame',
+    icon_skull: 'ui/icon_skull', icon_house: 'ui/icon_house', icon_hammer: 'ui/icon_hammer',
+    icon_sun: 'ui/icon_sun', icon_moon: 'ui/icon_moon',
+  };
+  // frame counts of the horizontal strips (frames are square unless noted)
+  const SPRITE_FRAMES = { runner: 4, brute: 4, coin_spin: 5, explosion: 5, torch: 4 };
+  const SPR = {};
+
+  function loadSprites(onDone) {
+    const names = Object.keys(SPRITE_FILES);
+    let left = names.length;
+    const settle = () => { if (--left === 0) onDone(); };
+    for (const name of names) {
+      const img = new Image();
+      img.onload = () => { SPR[name] = img; settle(); };
+      img.onerror = settle;   // missing file: the procedural drawing stays
+      img.src = `${SPRITE_DIR}${SPRITE_FILES[name]}.png`;
+    }
+  }
+
+  // Draw frame i of sprite `name` at (x, y). ax/ay = anchor (0..1) inside the frame,
+  // size = displayed height in logical px (default: half the file height).
+  function drawSpr(c, name, x, y, o = {}) {
+    const img = SPR[name];
+    if (!img) return false;
+    const n = SPRITE_FRAMES[name] || 1;
+    const fw = img.width / n, fh = img.height;
+    const s = o.size ? o.size / fh : 0.5;
+    const w = fw * s, h = fh * s;
+    const i = ((o.frame || 0) % n + n) % n;
+    const src = o.tint ? tinted(name, o.tint) : img;
+    c.save();
+    c.translate(x, y);
+    if (o.rot) c.rotate(o.rot);
+    if (o.flip) c.scale(-1, 1);
+    c.drawImage(src, i * fw, 0, fw, fh, -w * (o.ax ?? 0.5), -h * (o.ay ?? 0.5), w, h);
+    c.restore();
+    return true;
+  }
+
+  // Solid-colour silhouette of a sprite (hit flashes), cached per colour.
+  const tintCache = {};
+  function tinted(name, color) {
+    const key = name + color;
+    if (tintCache[key]) return tintCache[key];
+    const img = SPR[name];
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, cv.width, cv.height);
+    return (tintCache[key] = cv);
+  }
+
+  // Repeating texture at its in-game scale (half the file size).
+  function spritePattern(c, name) {
+    const img = SPR[name];
+    if (!img) return null;
+    const p = c.createPattern(img, 'repeat');
+    if (p.setTransform) p.setTransform(new DOMMatrix().scale(0.5));
+    return p;
+  }
+
+  // ===================================================================
   // Input
   // ===================================================================
   const keys = new Set();
@@ -164,6 +252,7 @@
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyR' && !e.repeat && state === 'playing' && G && !G.paused) interact(G.core);
     if (e.code === 'KeyF' && !e.repeat && state === 'playing' && G && !G.paused) interact(G.forge);
+    if (e.code === 'KeyT' && !e.repeat && state === 'playing' && G && !G.paused) buildNearestTower();
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
       e.preventDefault();
       if (state === 'menu' || state === 'won' || state === 'lost') startGame();
@@ -221,7 +310,7 @@
         pulse: 0, shake: 0, showRange: 0, recoil: 0, build: 1, landed: true,
       })),
       enemies: [], bullets: [], coins: [], particles: [], smoke: [], texts: [], rings: [],
-      decals: [], dying: [], flyCoins: [],
+      decals: [], dying: [], flyCoins: [], booms: [],
       spawnTimer: 1.2, packTimer: 0, banner: null,
       shake: 0, hitStop: 0, goldBump: 0,
       emit: { forge: 0, core: 0, fire: 0, fw: 0 },
@@ -239,6 +328,23 @@
   }
 
   function allObjects() { return [G.core, G.forge, ...G.spots]; }
+
+  // The empty tower spot the T key builds on: the one nearest to the hero.
+  function nearestEmptySpot() {
+    let best = null, bestD = Infinity;
+    for (const s of G.spots) {
+      if (s.level !== 0) continue;
+      const d = dist2(s.x, s.y, G.player.x, G.player.y);
+      if (d < bestD) { bestD = d; best = s; }
+    }
+    return best;
+  }
+
+  function buildNearestTower() {
+    const s = nearestEmptySpot();
+    if (s) interact(s);
+    else addText(G.player.x, G.player.y - 34, 'All tower spots are built', PAL.cream, 16, 'tkey');
+  }
 
   function objectAt(x, y) {
     for (const s of G.spots) {
@@ -550,7 +656,7 @@
             target, speed: T.projectileSpeed,
             color: ['#bfeaff', '#a8ffcb', '#ffe680'][s.level - 1],
             glow: ['140,210,255', '120,255,170', '255,220,110'][s.level - 1],
-            fromPlayer: false,
+            fromPlayer: false, level: s.level,
           });
           s.cooldown = 1 / T.rate[s.level - 1];
           s.recoil = 1;
@@ -613,6 +719,7 @@
         const rr2 = e.r + b.r;
         if (dist2(b.x, b.y, e.x, e.y) <= rr2 * rr2) {
           damageEnemy(e, b.dmg, b);
+          if (b.level === 3) G.booms.push({ x: b.x, y: b.y, t: 0 });
           b.life = 0;
           break;
         }
@@ -673,6 +780,8 @@
     G.rings = G.rings.filter((r) => r.life > 0);
     for (const d of G.decals) d.life -= dt;
     G.decals = G.decals.filter((d) => d.life > 0);
+    for (const bm of G.booms) bm.t += dt;
+    G.booms = G.booms.filter((bm) => bm.t < 0.4);
     for (const d of G.dying) d.t += dt;
     G.dying = G.dying.filter((d) => d.t < 0.18);
     for (const f of G.flyCoins) {
@@ -812,12 +921,13 @@
     const b = bgCanvas.getContext('2d');
     const f = fgCanvas.getContext('2d');
     for (const c of [b, f]) c.setTransform(DPR, 0, 0, DPR, BG_M * DPR, BG_M * DPR);
+    f.clearRect(-BG_M, -BG_M, W + BG_M * 2, H + BG_M * 2);
 
     // --- grass base with soft meadow light
     const gg = b.createLinearGradient(0, 0, W, H);
     gg.addColorStop(0, '#5a8c41');
     gg.addColorStop(1, '#4a7936');
-    b.fillStyle = gg;
+    b.fillStyle = spritePattern(b, 'grass') || gg;
     b.fillRect(-BG_M, -BG_M, W + BG_M * 2, H + BG_M * 2);
     for (let i = 0; i < 8; i++) {
       const x = R(0, W), y = R(0, H), r = R(180, 380);
@@ -840,7 +950,7 @@
     for (const g of gates) {
       b.strokeStyle = '#86693f'; b.lineWidth = 54;
       b.beginPath(); b.moveTo(g.ex, g.ey); b.lineTo(g.x, g.y); b.stroke();
-      b.strokeStyle = '#b39562'; b.lineWidth = 46;
+      b.strokeStyle = spritePattern(b, 'dirt') || '#b39562'; b.lineWidth = 46;
       b.beginPath(); b.moveTo(g.ex, g.ey); b.lineTo(g.x, g.y); b.stroke();
       // wheel ruts
       const vx = g.x - g.ex, vy = g.y - g.ey, len = Math.hypot(vx, vy);
@@ -862,13 +972,14 @@
       b.lineWidth = 1.6;
       b.beginPath();
       for (let k = -1; k <= 1; k++) { b.moveTo(x + k * 3, y); b.lineTo(x + k * 4 + R(-1, 1), y - R(5, 9)); }
-      b.stroke();
+      if (!SPR.grass) b.stroke();
     }
     // flower patches
     for (let i = 0; i < 16; i++) {
       const x = R(30, W - 30), y = R(70, H - 30);
       if (inTown(x, y, 30) || onRoad(x, y, 40)) continue;
       const col = pick(['#f4e3a1', '#f29bb0', '#ffffff', '#c9a7f0', '#ffcf7a']);
+      if (drawSpr(b, i % 2 ? 'flowers2' : 'flowers1', x, y, { ay: 0.75 })) continue;
       for (let k = 0; k < 7; k++) {
         const fx = x + R(-14, 14), fy = y + R(-9, 9);
         b.fillStyle = 'rgba(40,70,30,0.35)'; circle(b, fx + 1, fy + 1.5, 2.4); b.fill();
@@ -882,6 +993,7 @@
       if (inTown(x, y, 30) || onRoad(x, y, 44)) continue;
       const r = R(7, 15);
       b.fillStyle = 'rgba(25,35,15,0.3)'; ellipse(b, x + 3, y + r * 0.5, r * 1.1, r * 0.55); b.fill();
+      if (drawSpr(b, 'rock' + (i % 3 + 1), x, y, { size: r * 2.1, ay: 0.6 })) continue;
       b.fillStyle = '#8f8a80'; ellipse(b, x, y, r, r * 0.78); b.fill();
       b.fillStyle = '#b6b1a6'; ellipse(b, x - r * 0.25, y - r * 0.25, r * 0.55, r * 0.38); b.fill();
       b.strokeStyle = 'rgba(45,35,25,0.55)'; b.lineWidth = 1.5; ellipse(b, x, y, r, r * 0.78); b.stroke();
@@ -892,6 +1004,7 @@
       if (inTown(x, y, 36) || onRoad(x, y, 48)) continue;
       const r = R(9, 14);
       b.fillStyle = 'rgba(20,40,15,0.3)'; ellipse(b, x + 4, y + r * 0.7, r * 1.5, r * 0.6); b.fill();
+      if (drawSpr(b, i % 2 ? 'bush2' : 'bush1', x, y, { size: r * 2.6, ay: 0.6 })) continue;
       const blobs = [[-r * 0.6, 0], [r * 0.6, 0], [0, -r * 0.4]];
       b.fillStyle = '#2c5426';
       for (const [ox, oy] of blobs) { circle(b, x + ox, y + oy, r + 1.5); b.fill(); }
@@ -909,6 +1022,8 @@
     tg.addColorStop(1, '#a3875a');
     b.fillStyle = tg;
     b.fill();
+    const dirt = spritePattern(b, 'dirt');
+    if (dirt) { b.globalAlpha = 0.85; b.fillStyle = dirt; b.fill(); b.globalAlpha = 1; }
     b.clip();
     // inner shadow along the palisade
     for (let i = 0; i < 7; i++) {
@@ -938,13 +1053,15 @@
     ellipse(b, PX, PY, PRX, PRY); b.clip();
     b.fillStyle = '#a59c8d';
     b.fillRect(PX - PRX, PY - PRY, PRX * 2, PRY * 2);
+    const cobble = spritePattern(b, 'cobble');
     for (let y = PY - PRY; y < PY + PRY; y += 10) {
       const off = ((y - PY) / 10) % 2 ? 6 : 0;
       for (let x = PX - PRX - off; x < PX + PRX; x += 13) {
         b.fillStyle = pick(['#b8b0a0', '#aca393', '#c3bbab', '#9e9585']);
-        rr(b, x + 1, y + 1, 11, 8, 3); b.fill();
+        if (!cobble) { rr(b, x + 1, y + 1, 11, 8, 3); b.fill(); }
       }
     }
+    if (cobble) { b.fillStyle = cobble; b.fillRect(PX - PRX, PY - PRY, PRX * 2, PRY * 2); }
     b.restore();
     b.strokeStyle = 'rgba(60,45,30,0.4)'; b.lineWidth = 2;
     ellipse(b, PX, PY, PRX + 3, PRY + 3); b.stroke();
@@ -996,12 +1113,14 @@
     // --- props inside town (decorative, low contrast, never clickable-looking)
     const barrel = (x, y) => {
       b.fillStyle = 'rgba(40,25,10,0.3)'; ellipse(b, x + 3, y + 4, 9, 5); b.fill();
+      if (drawSpr(b, 'barrel', x, y, { size: 19 })) return;
       b.fillStyle = '#8a5a30'; circle(b, x, y, 8); b.fill();
       b.strokeStyle = '#4a4a50'; b.lineWidth = 1.8; circle(b, x, y, 5.5); b.stroke();
       b.strokeStyle = PAL.outline; b.lineWidth = 1.5; circle(b, x, y, 8); b.stroke();
     };
     const crate = (x, y, s) => {
       b.fillStyle = 'rgba(40,25,10,0.3)'; rr(b, x - s / 2 + 3, y - s / 2 + 4, s, s, 2); b.fill();
+      if (drawSpr(b, 'crate', x, y, { size: s * 1.2 })) return;
       b.fillStyle = '#a8763f'; rr(b, x - s / 2, y - s / 2, s, s, 2); b.fill();
       b.strokeStyle = '#6b4626'; b.lineWidth = 1.6;
       b.beginPath(); b.moveTo(x - s / 2 + 2, y - s / 2 + 2); b.lineTo(x + s / 2 - 2, y + s / 2 - 2);
@@ -1013,10 +1132,12 @@
     crate(736, 414, 15);
     // haystack
     b.fillStyle = 'rgba(40,25,10,0.3)'; ellipse(b, 552, 418, 20, 9); b.fill();
-    b.fillStyle = '#d9b65a'; ellipse(b, 548, 412, 18, 12); b.fill();
-    b.strokeStyle = 'rgba(150,110,40,0.6)'; b.lineWidth = 1.2;
-    for (let i = 0; i < 9; i++) { b.beginPath(); b.moveTo(536 + i * 3, 404 + R(0, 3)); b.lineTo(538 + i * 3, 418); b.stroke(); }
-    b.strokeStyle = PAL.outline; b.lineWidth = 1.5; ellipse(b, 548, 412, 18, 12); b.stroke();
+    if (!drawSpr(b, 'haystack', 548, 418, { size: 30, ay: 0.92 })) {
+      b.fillStyle = '#d9b65a'; ellipse(b, 548, 412, 18, 12); b.fill();
+      b.strokeStyle = 'rgba(150,110,40,0.6)'; b.lineWidth = 1.2;
+      for (let i = 0; i < 9; i++) { b.beginPath(); b.moveTo(536 + i * 3, 404 + R(0, 3)); b.lineTo(538 + i * 3, 418); b.stroke(); }
+      b.strokeStyle = PAL.outline; b.lineWidth = 1.5; ellipse(b, 548, 412, 18, 12); b.stroke();
+    }
 
     // --- tree border (trunk + shadow on bg, canopy on fg so units walk under it)
     TREES = [];
@@ -1029,10 +1150,11 @@
       b.fillStyle = 'rgba(20,35,15,0.35)'; ellipse(b, t.x + t.r * 0.35, t.y + t.r * 0.45, t.r * 1.05, t.r * 0.65); b.fill();
       b.fillStyle = '#5e3d20'; circle(b, t.x, t.y + 4, 5); b.fill();
     }
-    for (const t of TREES) {
+    TREES.forEach((t, ti) => {
       const blobs = [];
       const n = 4 + Math.floor(rnd() * 2);
       for (let k = 0; k < n; k++) blobs.push({ ox: R(-0.35, 0.35) * t.r, oy: R(-0.35, 0.3) * t.r, r: t.r * R(0.55, 0.72) });
+      if (drawSpr(f, 'canopy' + (ti % 4 + 1), t.x, t.y, { size: t.r * 2.5 })) return;
       f.fillStyle = '#1d3a1a';
       for (const bl of blobs) { circle(f, t.x + bl.ox, t.y + bl.oy, bl.r + 2.5); f.fill(); }
       f.fillStyle = '#2f5d2a';
@@ -1041,7 +1163,7 @@
       for (const bl of blobs) { circle(f, t.x + bl.ox - bl.r * 0.15, t.y + bl.oy - bl.r * 0.2, bl.r * 0.78); f.fill(); }
       f.fillStyle = '#5f9a4c';
       for (const bl of blobs) { circle(f, t.x + bl.ox - bl.r * 0.35, t.y + bl.oy - bl.r * 0.4, bl.r * 0.35); f.fill(); }
-    }
+    });
 
     // --- vignette + danger overlays (screen space)
     for (const cv of [vignetteCanvas, dangerCanvas]) { cv.width = W; cv.height = H; }
@@ -1107,6 +1229,7 @@
     for (const d of G.dying) drawDying(d);
     for (const e of G.enemies) drawEnemy(e);
     for (const b of G.bullets) drawBullet(b);
+    for (const bm of G.booms) drawSpr(ctx, 'explosion', bm.x, bm.y, { size: 40, frame: Math.floor(bm.t / 0.08) });
     if (state !== 'menu') drawPlayer(G.player);
     drawParticles();
     drawSmoke();
@@ -1242,6 +1365,30 @@
   function drawSlab(x, y, hover, plus) {
     ctx.fillStyle = 'rgba(40,25,10,0.3)';
     ellipse(ctx, x + 4, y + 6, 26, 19); ctx.fill();
+    if (SPR.tower_spot) {
+      drawSpr(ctx, 'tower_spot', x, y, { size: 58 });
+      if (hover) hoverLight('tower_spot', x, y, { size: 58 });
+    } else drawSlabShape(x, y, hover);
+    if (plus) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(60,40,20,0.7)'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
+      ctx.strokeStyle = hover ? '#ffffff' : '#f3e6c4'; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+  }
+
+  // Soft highlight over a hovered sprite (additive copy at low alpha).
+  function hoverLight(name, x, y, o) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.18;
+    drawSpr(ctx, name, x, y, o);
+    ctx.restore();
+  }
+
+  function drawSlabShape(x, y, hover) {
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * TAU + Math.PI / 8;
@@ -1265,14 +1412,6 @@
       ctx.fillStyle = PAL.woodDark; circle(ctx, x + sx, y + sy, 3.5); ctx.fill();
       ctx.fillStyle = PAL.woodLight; circle(ctx, x + sx - 1, y + sy - 1, 1.4); ctx.fill();
     }
-    if (plus) {
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(60,40,20,0.7)'; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
-      ctx.strokeStyle = hover ? '#ffffff' : '#f3e6c4'; ctx.lineWidth = 4.5;
-      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
-      ctx.lineCap = 'butt';
-    }
   }
 
   function drawSpot(s, hover, now) {
@@ -1295,11 +1434,28 @@
     ctx.globalAlpha = alpha;
     ctx.translate(x, y + dropY);
     ctx.scale(sx * pulse, sy * pulse);
-    if (s.level === 1) drawTowerLv1(s, hover);
+    if (SPR['tower_lv' + s.level] && SPR['turret_lv' + s.level]) drawTowerSprite(s, hover);
+    else if (s.level === 1) drawTowerLv1(s, hover);
     else if (s.level === 2) drawTowerLv2(s, hover);
     else drawTowerLv3(s, hover, now);
     ctx.restore();
     ctx.globalAlpha = 1;
+  }
+
+  // base sizes and where the turret sits on top of each base (logical px)
+  const TOWER_SPR = [
+    { base: 54, turret: 40, top: -2 },
+    { base: 60, turret: 46, top: -12 },
+    { base: 82, turret: 50, top: -18 },
+  ];
+  function drawTowerSprite(s, hover) {
+    const T = TOWER_SPR[s.level - 1];
+    towerShadow(T.base * 0.42);
+    const name = 'tower_lv' + s.level;
+    drawSpr(ctx, name, 0, 0, { size: T.base, ay: 0.62 });
+    if (hover) hoverLight(name, 0, 0, { size: T.base, ay: 0.62 });
+    const ca = Math.cos(s.angle), sa = Math.sin(s.angle), k = s.recoil * (2 + s.level);
+    drawSpr(ctx, 'turret_lv' + s.level, -ca * k, T.top - sa * k, { size: T.turret, rot: s.angle });
   }
 
   function towerShadow(r) {
@@ -1436,6 +1592,18 @@
     ctx.scale(s, s * (1 - collapse * 0.4));
     if (collapse) ctx.rotate(collapse * 0.06);
 
+    const coreSpr = collapse > 0.5 ? 'core_ruined'
+      : hpFrac > 0.66 ? 'core_intact' : hpFrac > 0.33 ? 'core_cracked' : 'core_damaged';
+    if (SPR[coreSpr]) {
+      const o = { size: 166, ay: 0.97 };   // sprite ground line sits on the stone base
+      if (collapse > 0.5) ctx.scale(1, 1 / (1 - collapse * 0.4));
+      drawSpr(ctx, coreSpr, 0, 46, o);
+      if (hover) hoverLight(coreSpr, 0, 46, o);
+      if (c.flash > 0) { ctx.globalAlpha = Math.min(1, c.flash * 3) * 0.6; drawSpr(ctx, coreSpr, 0, 46, { ...o, tint: '#ff3a28' }); ctx.globalAlpha = 1; }
+      ctx.restore();
+      return;
+    }
+
     // stone base
     let g = ctx.createLinearGradient(-52, 0, 52, 0);
     g.addColorStop(0, '#b3ada1'); g.addColorStop(1, '#7c766b');
@@ -1524,6 +1692,13 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
+    if (SPR.forge) {
+      const o = { size: 100, ay: 0.94 };
+      drawSpr(ctx, 'forge', 0, 32, o);
+      if (hover) hoverLight('forge', 0, 32, o);
+      ctx.restore();
+      return;
+    }
     // chimney (behind roof)
     ctx.fillStyle = '#7a4a36'; rr(ctx, 18, -52, 16, 30, 2); ctx.fill();
     ctx.fillStyle = '#5e3828'; ctx.fillRect(26, -52, 8, 30);
@@ -1621,6 +1796,7 @@
 
   function drawTorches(now) {
     for (const t of TORCHES) {
+      if (drawSpr(ctx, 'torch', t.x, t.y - 2, { size: 20, ay: 1, frame: Math.floor(now * 10 + t.seed * 3) })) continue;
       const fl = Math.sin(now * 13 + t.seed) * 0.5 + Math.sin(now * 7 + t.seed * 2) * 0.5;
       ctx.fillStyle = '#ff8a30';
       ellipse(ctx, t.x, t.y - 9 - fl, 4, 6 + fl); ctx.fill();
@@ -1631,6 +1807,7 @@
 
   // ---------- units ----------
   function drawCoinShape(x, y, r, dim = false) {
+    if (!dim && drawSpr(ctx, 'coin', x, y, { size: r * 2.3 })) return;
     const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
     g.addColorStop(0, dim ? '#d8d0b8' : '#fff2a8');
     g.addColorStop(0.55, dim ? '#a89c7c' : '#f0b52a');
@@ -1647,7 +1824,7 @@
     const y = c.y + Math.sin(c.bob) * 2;
     ctx.fillStyle = 'rgba(30,20,5,0.3)';
     ellipse(ctx, c.x + 1, c.y + 8, 6, 2.6); ctx.fill();
-    drawCoinShape(c.x, y, 6.5);
+    if (!drawSpr(ctx, 'coin_spin', c.x, y, { size: 15, frame: Math.floor(now * 9 + c.bob) })) drawCoinShape(c.x, y, 6.5);
     const tw = (now * 0.8 + c.bob * 0.3) % 1;
     if (tw < 0.12) {
       const k = (1 - Math.abs(tw - 0.06) / 0.06) * 6;
@@ -1668,6 +1845,20 @@
     const x = e.x + lx, y = e.y + ly;
     ctx.fillStyle = 'rgba(20,12,5,0.32)';
     ellipse(ctx, e.x + 3, e.y + r * 0.75, r * 1.05, r * 0.45); ctx.fill();
+
+    if (SPR[e.type]) {
+      const size = r * (brute ? 3.6 : 4);
+      const o = { size, ay: 0.94, frame: Math.floor(e.wobble / Math.PI * 2), flip: Math.cos(ang) < 0 };
+      const by = y + r * 0.85 - Math.abs(walk) * (brute ? 1 : 2);
+      drawSpr(ctx, e.type, x, by, o);
+      if (e.flash > 0) {
+        ctx.globalAlpha = clamp(e.flash / 0.08, 0, 1) * 0.85;
+        drawSpr(ctx, e.type, x, by, { ...o, tint: '#ffffff' });
+        ctx.globalAlpha = 1;
+      }
+      drawEnemyHp(e, by - size * 0.9 - 4);
+      return;
+    }
 
     ctx.save();
     ctx.translate(x, y);
@@ -1716,13 +1907,16 @@
     }
     ctx.restore();
 
-    if (e.hp < e.maxHp) {
-      const bw = r * 2 + 4, frac = clamp(e.hp / e.maxHp, 0, 1);
-      ctx.fillStyle = 'rgba(30,18,8,0.8)';
-      rr(ctx, e.x - bw / 2 - 1, e.y - r - 12, bw + 2, 6, 3); ctx.fill();
-      ctx.fillStyle = brute ? '#d58cff' : '#ff7a5a';
-      rr(ctx, e.x - bw / 2, e.y - r - 11, bw * frac, 4, 2); ctx.fill();
-    }
+    drawEnemyHp(e, e.y - r - 12);
+  }
+
+  function drawEnemyHp(e, top) {
+    if (e.hp >= e.maxHp) return;
+    const bw = e.r * 2 + 4, frac = clamp(e.hp / e.maxHp, 0, 1);
+    ctx.fillStyle = 'rgba(30,18,8,0.8)';
+    rr(ctx, e.x - bw / 2 - 1, top, bw + 2, 6, 3); ctx.fill();
+    ctx.fillStyle = e.type === 'brute' ? '#d58cff' : '#ff7a5a';
+    rr(ctx, e.x - bw / 2, top + 1, bw * frac, 4, 2); ctx.fill();
   }
 
   function drawDying(d) {
@@ -1736,7 +1930,11 @@
     ctx.globalAlpha = 1;
   }
 
+  const BULLET_SPR = ['proj_arrow', 'proj_bolt', 'proj_cannonball'];
   function drawBullet(b) {
+    const rot = Math.atan2(b.vy, b.vx);
+    if (b.fromPlayer && drawSpr(ctx, 'proj_player', b.x, b.y, { size: 14, rot })) return;
+    if (!b.fromPlayer && b.level && drawSpr(ctx, BULLET_SPR[b.level - 1], b.x, b.y, { size: b.level === 3 ? 13 : 15, rot })) return;
     const len = 0.028;
     ctx.lineCap = 'round';
     ctx.strokeStyle = b.fromPlayer ? 'rgba(255,220,140,0.45)' : 'rgba(200,240,255,0.4)';
@@ -1760,6 +1958,18 @@
     ctx.strokeStyle = 'rgba(150,215,255,0.75)';
     ctx.lineWidth = 2.2;
     ellipse(ctx, p.x, p.y + r * 0.55, r + 7, (r + 7) * 0.48); ctx.stroke();
+
+    if (SPR.player) {
+      const lvl = G.forge.level;
+      const wpn = lvl >= 5 ? 'weapon_lv5' : lvl >= 3 ? 'weapon_lv3' : 'weapon_lv1';
+      drawSpr(ctx, 'player', p.x, p.y, { size: 46, rot: p.angle, ax: 0.42 });
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      drawSpr(ctx, wpn, 22 - p.recoil * 3, 6, { size: 12 });
+      ctx.restore();
+      return;
+    }
 
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -1800,6 +2010,7 @@
     if (p.flash <= 0 || state !== 'playing') return;
     const tx = p.x + Math.cos(p.angle) * 33, ty = p.y + Math.sin(p.angle) * 33;
     const s = 5 + p.flash * 60;
+    if (drawSpr(ctx, 'muzzle', tx + Math.cos(p.angle) * s * 0.4, ty + Math.sin(p.angle) * s * 0.4, { size: s * 0.9, rot: p.angle, ax: 0.3 })) return;
     ctx.save();
     ctx.translate(tx, ty);
     ctx.rotate(p.angle);
@@ -1834,9 +2045,16 @@
   function drawSmoke() {
     for (const s of G.smoke) {
       const k = clamp(s.life / s.maxLife, 0, 1);
-      ctx.fillStyle = `rgba(${s.rgb},${s.alpha * k * Math.min(1, (1 - k) * 6)})`;
+      const a = s.alpha * k * Math.min(1, (1 - k) * 6);
+      if (SPR.smoke) {
+        ctx.globalAlpha = a * 1.6;
+        drawSpr(ctx, 'smoke', s.x, s.y, { size: s.size * 2.6, tint: s.rgb === '150,145,140' ? null : `rgb(${s.rgb})` });
+        continue;
+      }
+      ctx.fillStyle = `rgba(${s.rgb},${a})`;
       circle(ctx, s.x, s.y, s.size); ctx.fill();
     }
+    ctx.globalAlpha = 1;
   }
 
   function drawCanopies() {
@@ -1899,7 +2117,8 @@
     const a = getAction(o);
     if (!a && o.kind === 'core') return;
     const afford = a && G.gold >= a.cost;
-    const label = a ? `${a.tag} ${a.cost}` : 'Max';
+    const keyHint = o.kind === 'spot' && o === nearestEmptySpot() ? 'T · ' : '';
+    const label = a ? `${keyHint}${a.tag} ${a.cost}` : 'Max';
     ctx.font = fD(15);
     const tw = ctx.measureText(label).width + (a ? 18 : 16);
     const x = o.x + shakeOffset(o);
@@ -1932,7 +2151,7 @@
     const M = PAL.muted, C = PAL.cream, N = PAL.heal;
     const cmp = (name, a, b, unit = '') => [[`${name} `, M], [`${a}${unit}`, C], ['  →  ', M], [`${b}${unit}`, N]];
     if (o.kind === 'spot') {
-      if (o.level === 0) return { title: 'Tower spot', rows: [[['Click to build a tower', C], [`  ${T.buildCost} gold`, PAL.gold]], [['Towers shoot nearby enemies by themselves', M]]] };
+      if (o.level === 0) return { title: 'Tower spot', rows: [[['Click to build a tower', C], [`  ${T.buildCost} gold`, PAL.gold]], [['T builds on the empty spot nearest to you', M]], [['Towers shoot nearby enemies by themselves', M]]] };
       const i = o.level - 1;
       if (o.level < 3) {
         return { title: `Tower  ·  level ${o.level}`, rows: [
@@ -1991,6 +2210,7 @@
   }
 
   function iconSkull(x, y, s) {
+    if (drawSpr(ctx, 'icon_skull', x, y, { size: s * 2.4 })) return;
     ctx.fillStyle = '#efe6d2';
     circle(ctx, x, y - 1, s); ctx.fill();
     rr(ctx, x - s * 0.55, y + s * 0.4, s * 1.1, s * 0.7, 2); ctx.fill();
@@ -2000,6 +2220,7 @@
     ctx.fillRect(x - 1, y + s * 0.45, 2, s * 0.5);
   }
   function iconHouse(x, y, s) {
+    if (drawSpr(ctx, 'icon_house', x, y - s * 0.2, { size: s * 2.4 })) return;
     ctx.fillStyle = PAL.plaster;
     ctx.fillRect(x - s * 0.7, y - s * 0.1, s * 1.4, s);
     ctx.fillStyle = PAL.roof;
@@ -2009,6 +2230,7 @@
     ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s); ctx.lineTo(x + s, y); ctx.stroke();
   }
   function iconHammer(x, y, s) {
+    if (drawSpr(ctx, 'icon_hammer', x, y, { size: s * 2.2 })) return;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-0.7);
@@ -2052,7 +2274,9 @@
     ctx.strokeStyle = ringCol; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(rx, ry, 15, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.01, f)); ctx.stroke();
     ctx.lineCap = 'butt';
-    if (f < 0.85) {
+    if (drawSpr(ctx, f < 0.85 ? 'icon_sun' : 'icon_moon', rx, ry, { size: 18 })) {
+      // sprite icon drawn
+    } else if (f < 0.85) {
       ctx.fillStyle = f < 0.6 ? '#ffe27a' : '#ffb07a'; circle(ctx, rx, ry, 6); ctx.fill();
     } else {
       ctx.fillStyle = '#e8e2ff'; circle(ctx, rx, ry, 6.5); ctx.fill();
@@ -2112,7 +2336,7 @@
     if (G.banner) return { text: G.banner.text, color: '#ffb0a0' };
     if (state !== 'playing') return null;
     if (G.t < 8) return { text: 'Arrow keys to move  ·  aim with the mouse  ·  hold left click or Space to shoot', color: '#ffffff' };
-    if (G.towersBuilt === 0 && G.gold >= CONFIG.tower.buildCost) return { text: 'You have gold! Click a tower spot (+) to build a tower', color: PAL.gold };
+    if (G.towersBuilt === 0 && G.gold >= CONFIG.tower.buildCost) return { text: 'You have gold! Press T (or click a tower spot) to build a tower', color: PAL.gold };
     if (G.core.hp < CONFIG.core.maxHp * 0.5 && G.gold >= CONFIG.core.repairCost) return { text: 'The town is damaged! Press R to repair it', color: PAL.heal };
     if (G.forge.level === 1 && G.gold >= CONFIG.forgeCosts[0] && G.t > 30) return { text: 'Press F (or click the forge) to upgrade your weapon', color: '#ffb36b' };
     if (G.t < 25 && G.coins.length) return { text: 'Walk near gold coins to collect them', color: PAL.gold };
@@ -2238,6 +2462,7 @@
   document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
   buildWorld();
+  loadSprites(buildWorld);   // redraw the scenery once the textures are in
   newGame();
   wrap.classList.add('blurred');
   requestAnimationFrame(frame);

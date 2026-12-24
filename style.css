@@ -79,9 +79,16 @@ body {
 }
 
 .crest {
-  width: clamp(40px, 5vw, 64px);
+  width: clamp(48px, 6vw, 76px);
   height: auto;
   margin-top: -0.2em;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+}
+
+.panel h1.title { margin: 0 0 0.15em; line-height: 0; }
+.logo {
+  width: min(100%, 380px);
+  height: auto;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
 }
 
