@@ -162,10 +162,20 @@
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && (state === 'menu' || state === 'won' || state === 'lost')) startGame();
+    if (e.code === 'KeyR' && !e.repeat && state === 'playing' && G && !G.paused) interact(G.core);
+    if (e.code === 'KeyF' && !e.repeat && state === 'playing' && G && !G.paused) interact(G.forge);
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
+      e.preventDefault();
+      if (state === 'menu' || state === 'won' || state === 'lost') startGame();
+      else if (state === 'playing') setPaused(!G.paused);
+    }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
-  window.addEventListener('blur', () => { keys.clear(); mouse.down = false; });
+  window.addEventListener('blur', () => {
+    keys.clear();
+    mouse.down = false;
+    if (state === 'playing' && G && !G.paused) setPaused(true);   // auto-pause when the window loses focus
+  });
 
   function updateMousePos(e) {
     const r = canvas.getBoundingClientRect();
@@ -177,6 +187,7 @@
   canvas.addEventListener('mouseleave', () => { mouse.inside = false; });
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (G && G.paused) return;
     updateMousePos(e);
     mouse.inside = true;
     mouse.down = true;
@@ -216,7 +227,15 @@
       emit: { forge: 0, core: 0, fire: 0, fw: 0 },
       hint: { text: '', color: '#fff', a: 0 },
       ending: null,
+      paused: false,
     };
+  }
+
+  function setPaused(p) {
+    if (!G || state !== 'playing') return;
+    G.paused = p;
+    mouse.down = false;
+    wrap.classList.toggle('playing', !p);   // show the system cursor while paused
   }
 
   function allObjects() { return [G.core, G.forge, ...G.spots]; }
@@ -254,11 +273,11 @@
       return null;
     }
     if (o.kind === 'forge') {
-      if (o.level - 1 < CONFIG.forgeCosts.length) return { cost: CONFIG.forgeCosts[o.level - 1], tag: 'Up' };
+      if (o.level - 1 < CONFIG.forgeCosts.length) return { cost: CONFIG.forgeCosts[o.level - 1], tag: 'F · Up' };
       return null;
     }
     if (o.kind === 'core') {
-      if (o.hp < CONFIG.core.maxHp) return { cost: CONFIG.core.repairCost, tag: 'Repair' };
+      if (o.hp < CONFIG.core.maxHp) return { cost: CONFIG.core.repairCost, tag: 'R · Repair' };
       return null;
     }
     return null;
@@ -424,10 +443,10 @@
   function updatePlayer(dt) {
     const p = G.player, r = CONFIG.player.radius;
     let dx = 0, dy = 0;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+    if (keys.has('ArrowUp')) dy -= 1;
+    if (keys.has('ArrowDown')) dy += 1;
+    if (keys.has('ArrowLeft')) dx -= 1;
+    if (keys.has('ArrowRight')) dx += 1;
     const len = Math.hypot(dx, dy);
     if (len) {
       p.x += dx / len * CONFIG.player.speed * dt;
@@ -440,7 +459,8 @@
     p.flash = Math.max(0, p.flash - dt);
 
     p.cooldown = Math.max(0, p.cooldown - dt);
-    if (mouse.down && !mouse.consumed && p.cooldown <= 0) {
+    const firing = (mouse.down && !mouse.consumed) || keys.has('Space');
+    if (firing && p.cooldown <= 0) {
       const ws = weaponStats(G.forge.level);
       const Wp = CONFIG.weapon;
       const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
@@ -1067,7 +1087,7 @@
     let ox = 0, oy = 0;
     if (G.shake > 0.15) { ox = rand(-1, 1) * G.shake; oy = rand(-1, 1) * G.shake; }
     const playing = state === 'playing';
-    const hovered = playing ? objectAt(mouse.x, mouse.y) : null;
+    const hovered = playing && !G.paused ? objectAt(mouse.x, mouse.y) : null;
 
     // ---------- world ----------
     ctx.save();
@@ -1144,6 +1164,20 @@
     drawFlyCoins();
     drawHint();
     drawCursor(hovered, now);
+    if (G.paused) drawPauseOverlay();
+  }
+
+  function drawPauseOverlay() {
+    ctx.fillStyle = 'rgba(12,8,4,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    const w = 420, h = 150, x = W / 2 - w / 2, y = H / 2 - h / 2;
+    pill(x, y, w, h, 18);
+    drawOutlinedText('Paused', W / 2, y + 58, fD(48), PAL.gold, 'center', 5);
+    ctx.font = fU(17, 800);
+    ctx.fillStyle = PAL.cream;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Press Enter to resume', W / 2, y + 110);
   }
 
   function drawOutlinedText(text, x, y, font, color, align = 'center', ow = 4) {
@@ -1910,7 +1944,7 @@
     if (o.kind === 'core') {
       const hp = [[`HP ${Math.ceil(o.hp)} / ${CONFIG.core.maxHp}`, C]];
       if (o.hp >= CONFIG.core.maxHp) return { title: 'Town core', rows: [hp, [['Fully repaired. Protect it!', M]]] };
-      return { title: 'Town core', rows: [hp, [[`Click to repair +${CONFIG.core.repairAmount} HP`, C], [`  ${CONFIG.core.repairCost} gold`, PAL.gold]]] };
+      return { title: 'Town core', rows: [hp, [[`Press R or click to repair +${CONFIG.core.repairAmount} HP`, C], [`  ${CONFIG.core.repairCost} gold`, PAL.gold]]] };
     }
     const cur = weaponStats(o.level);
     if (o.level - 1 >= CONFIG.forgeCosts.length) {
@@ -1918,7 +1952,7 @@
     }
     const nxt = weaponStats(o.level + 1);
     return { title: `Forge  ·  weapon level ${o.level}`, rows: [
-      [['Click to upgrade your weapon', C], [`  ${CONFIG.forgeCosts[o.level - 1]} gold`, PAL.gold]],
+      [['Press F or click to upgrade your weapon', C], [`  ${CONFIG.forgeCosts[o.level - 1]} gold`, PAL.gold]],
       cmp('Damage', cur.dmg.toFixed(1), nxt.dmg.toFixed(1)), cmp('Fire rate', cur.rate.toFixed(1), nxt.rate.toFixed(1), '/s')] };
   }
 
@@ -2077,10 +2111,10 @@
   function currentHint() {
     if (G.banner) return { text: G.banner.text, color: '#ffb0a0' };
     if (state !== 'playing') return null;
-    if (G.t < 8) return { text: 'WASD to move  ·  aim with the mouse  ·  hold left click to shoot', color: '#ffffff' };
+    if (G.t < 8) return { text: 'Arrow keys to move  ·  aim with the mouse  ·  hold left click or Space to shoot', color: '#ffffff' };
     if (G.towersBuilt === 0 && G.gold >= CONFIG.tower.buildCost) return { text: 'You have gold! Click a tower spot (+) to build a tower', color: PAL.gold };
-    if (G.core.hp < CONFIG.core.maxHp * 0.5 && G.gold >= CONFIG.core.repairCost) return { text: 'The town is damaged! Click the town core to repair it', color: PAL.heal };
-    if (G.forge.level === 1 && G.gold >= CONFIG.forgeCosts[0] && G.t > 30) return { text: 'Click the forge to upgrade your weapon', color: '#ffb36b' };
+    if (G.core.hp < CONFIG.core.maxHp * 0.5 && G.gold >= CONFIG.core.repairCost) return { text: 'The town is damaged! Press R to repair it', color: PAL.heal };
+    if (G.forge.level === 1 && G.gold >= CONFIG.forgeCosts[0] && G.t > 30) return { text: 'Press F (or click the forge) to upgrade your weapon', color: '#ffb36b' };
     if (G.t < 25 && G.coins.length) return { text: 'Walk near gold coins to collect them', color: PAL.gold };
     return null;
   }
@@ -2103,7 +2137,7 @@
   }
 
   function drawCursor(hovered, now) {
-    if (!(state === 'playing' || state === 'ending') || !mouse.inside) return;
+    if (!(state === 'playing' || state === 'ending') || !mouse.inside || G.paused) return;
     const x = mouse.x, y = mouse.y;
     ctx.lineCap = 'round';
     if (hovered) {
@@ -2141,6 +2175,7 @@
     newGame();
     state = 'playing';
     mouse.down = false;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     overlay.classList.add('hidden');
     wrap.classList.remove('blurred');
     wrap.classList.add('playing');
@@ -2185,7 +2220,7 @@
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    if (state === 'playing' || state === 'ending') {
+    if ((state === 'playing' || state === 'ending') && !G.paused) {
       if (G.hitStop > 0) {
         G.hitStop -= dt;
       } else if (state === 'playing') {
