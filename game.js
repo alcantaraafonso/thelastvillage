@@ -35,10 +35,12 @@
       brute:  { hp: 95, speed: 42, damage: 18, attackInterval: 1.4, gold: 12, coins: 3, radius: 20 },
     },
     spawn: {
-      startInterval: 1.5, endInterval: 0.35,
-      doubleSpawnMax: 0.6,                  // late-game chance that a spawn brings 2 enemies
-      bruteStartTime: 45, bruteChanceStart: 0.10, bruteChanceEnd: 0.45,
-      hpScaleSeconds: 240,                  // hp multiplier = 1 + t / this
+      rampPower: 1.35,                      // difficulty follows (t / gameDuration) ^ this: calm start, late climb
+      startInterval: 1.6, endInterval: 0.33,
+      doubleSpawnMax: 0.65,                 // late-game chance that a spawn brings 2 enemies
+      bruteStartTime: 75, bruteChanceStart: 0.07, bruteChanceEnd: 0.42,
+      bruteCapStart: 1, bruteCapEnd: 10,    // most brutes alive at once (grows with the ramp)
+      hpScaleSeconds: 250,                  // hp multiplier = 1 + t / this
       packStartTime: 300, packInterval: 25, packMin: 3, packMax: 5,
     },
     coin: { pickupRadius: 28, magnetRadius: 110, magnetSpeed: 420, life: 20, blinkTime: 4 },
@@ -496,7 +498,10 @@
 
   function updateSpawner(dt) {
     const S = CONFIG.spawn;
-    const f = clamp(G.t / CONFIG.gameDuration, 0, 1);
+    const f = Math.pow(clamp(G.t / CONFIG.gameDuration, 0, 1), S.rampPower);
+    const bruteCap = Math.round(lerp(S.bruteCapStart, S.bruteCapEnd, f));
+    let brutes = 0;
+    for (const e of G.enemies) if (e.type === 'brute') brutes++;
 
     G.spawnTimer -= dt;
     while (G.spawnTimer <= 0) {
@@ -505,7 +510,7 @@
         let type = 'runner';
         if (G.t >= S.bruteStartTime) {
           const chance = lerp(S.bruteChanceStart, S.bruteChanceEnd, f);
-          if (Math.random() < chance) type = 'brute';
+          if (brutes < bruteCap && Math.random() < chance) { type = 'brute'; brutes++; }
         }
         spawnEnemy(type);
       }
